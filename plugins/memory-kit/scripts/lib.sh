@@ -15,6 +15,7 @@ mk_memdir() {
     _d=$(sed -n 's/.*"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_s" | head -n 1)
   fi
   if [ -n "$_d" ]; then
+    _d=$(printf '%s' "$_d" | sed -e 's#\\\\#/#g' -e 's#\\#/#g')
     case "$_d" in
       "~/"*) _d="$HOME/${_d#\~/}" ;;
     esac

@@ -71,6 +71,11 @@ check "MEMORY_KIT_DIR overrides" '[ "$d" = "/x/y" ]'
 printf '{"autoMemoryDirectory": "~/mem"}' > "$HOME/.claude/settings.json"
 d=$(. "$s/lib.sh"; mk_memdir '{}')
 check "autoMemoryDirectory with ~ expands" '[ "$d" = "$HOME/mem" ]'
+cat > "$HOME/.claude/settings.json" <<'EOF'
+{"autoMemoryDirectory": "D:\\Claude\\memory"}
+EOF
+d=$(. "$s/lib.sh"; mk_memdir '{}')
+check "Windows path in settings is decoded" '[ "$d" = "D:/Claude/memory" ]'
 rm -f "$HOME/.claude/settings.json"
 
 cat > "$mem/feedback-qbr-arr.md" <<'EOF'

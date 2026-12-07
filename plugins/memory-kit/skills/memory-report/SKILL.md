@@ -8,7 +8,7 @@ description: Writes a plain one-page report of what Claude has learned about the
 ## Steps
 
 1. Read your own auto memory directory, its `archive/` folder, `.kit/counts.jsonl` and `.kit/recall-log.tsv`.
-2. Write the report as a markdown note at `Claude/Memory report YYYY-MM.md` inside the folder this session opened (their notes folder). Create the `Claude` folder if missing. If that note exists for this month, replace it.
+2. Write the report as a markdown note at `Claude/Memory report YYYY-MM.md` inside the folder this session opened (their notes folder). Create the `Claude` folder if missing. Put the line `<!-- memory-kit report -->` at the very end of the note. If a note with that name already exists: replace it only if it ends with that line and has not been changed since the last report; otherwise write `Claude/Memory report YYYY-MM (2).md` (or the next free number). Never overwrite a note the person wrote or edited.
 3. Use this shape, in plain words, no file names in the headings:
 
 ```
