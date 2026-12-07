@@ -1,0 +1,17 @@
+{
+  "name": "memory-kit",
+  "owner": {
+    "name": "Tyler McNally"
+  },
+  "metadata": {
+    "description": "A local memory for Claude that compounds: remembers corrections, recalls them when relevant, and tidies itself weekly."
+  },
+  "plugins": [
+    {
+      "name": "memory-kit",
+      "source": "./plugins/memory-kit",
+      "description": "Remembers your corrections, brings them back when they matter, tidies itself weekly, and shows you a monthly report with undo.",
+      "version": "0.1.0"
+    }
+  ]
+}

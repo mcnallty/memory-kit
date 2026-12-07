@@ -1,0 +1,27 @@
+{
+  "description": "Memory kit: house rules and tidy reminder at session start; recall of matching memories on each prompt.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-start.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/recall.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

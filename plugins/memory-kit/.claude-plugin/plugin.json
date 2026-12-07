@@ -1,0 +1,10 @@
+{
+  "name": "memory-kit",
+  "version": "0.1.0",
+  "description": "Remembers your corrections, brings them back when they matter, tidies itself weekly, and shows you a monthly report with undo. Everything stays on your computer.",
+  "author": {
+    "name": "Tyler McNally"
+  },
+  "license": "MIT",
+  "keywords": ["memory", "executive", "learning"]
+}

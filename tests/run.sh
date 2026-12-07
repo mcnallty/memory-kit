@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Runs every check and prints every failure in one pass. Exit 1 if any failed.
+set -u
+repo=$(cd "$(dirname "$0")/.." && pwd)
+s="$repo/plugins/memory-kit/scripts"
+fails=0
+pass=0
+check() { if eval "$2"; then pass=$((pass + 1)); else fails=$((fails + 1)); echo "FAIL: $1"; fi; }
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export HOME="$work/home"
+mkdir -p "$HOME/.claude/projects/-notes/memory"
+mem="$HOME/.claude/projects/-notes/memory"
+tp="$HOME/.claude/projects/-notes/abc123.jsonl"
+json() { printf '{"session_id":"abc123","transcript_path":"%s","cwd":"/notes","hook_event_name":"%s","prompt":"%s"}' "$tp" "$1" "$2"; }
+
+cat > "$mem/feedback-renewal-brief-length.md" <<'EOF'
+---
+name: renewal-brief-one-page
+description: Renewal briefs are one page maximum
+keywords: [renewal, brief, length, page]
+metadata:
+  type: feedback
+---
+Keep renewal briefs to one page. Lead with ARR at risk.
+EOF
+cat > "$mem/feedback-board-deck-order.md" <<'EOF'
+---
+name: board-deck-order
+description: Board deck opens with the retention slide
+keywords: [board, deck, retention]
+metadata:
+  type: feedback
+---
+Board decks open with GRR and NRR before pipeline.
+EOF
+cat > "$mem/user-role.md" <<'EOF'
+---
+name: user-role
+description: Chief financial officer, owns forecast
+metadata:
+  type: user
+---
+They are the CFO.
+EOF
+printf -- '- [renewal brief](feedback-renewal-brief-length.md)\n' > "$mem/MEMORY.md"
+
+# --- recall
+out=$(json UserPromptSubmit "Draft the Acme renewal brief for Thursday" | bash "$s/recall.sh")
+check "recall finds the renewal memory" '[[ "$out" == *"Keep renewal briefs to one page"* ]]'
+check "recall skips the unrelated board memory" '[[ "$out" != *"Board decks open"* ]]'
+check "recall logs the hit" 'grep -q "feedback-renewal-brief-length.md" "$mem/.kit/recall-log.tsv"'
+
+out=$(json UserPromptSubmit "what is the weather" | bash "$s/recall.sh")
+check "recall is silent on no match" '[ -z "$out" ]'
+
+out=$(json UserPromptSubmit "board deck and renewal brief and retention" | bash "$s/recall.sh")
+check "recall returns several matches" '[[ "$out" == *"Board decks open"* && "$out" == *"renewal briefs"* ]]'
+
+out=$(printf 'not json at all' | bash "$s/recall.sh"); rc=$?
+check "recall exits 0 on bad input" '[ "$rc" -eq 0 ]'
+
+wpath='C:\\Users\\exec\\.claude\\projects\\-notes\\x.jsonl'
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$wpath\"}")
+check "Windows transcript path maps to memory folder" '[ "$d" = "C:/Users/exec/.claude/projects/-notes/memory" ]'
+
+d=$(MEMORY_KIT_DIR=/x/y bash -c ". '$s/lib.sh'; mk_memdir '{}'")
+check "MEMORY_KIT_DIR overrides" '[ "$d" = "/x/y" ]'
+
+printf '{"autoMemoryDirectory": "~/mem"}' > "$HOME/.claude/settings.json"
+d=$(. "$s/lib.sh"; mk_memdir '{}')
+check "autoMemoryDirectory with ~ expands" '[ "$d" = "$HOME/mem" ]'
+rm -f "$HOME/.claude/settings.json"
+
+cat > "$mem/feedback-qbr-arr.md" <<'EOF'
+---
+name: qbr-prep
+description: QBR prep format
+metadata:
+  keywords:
+    - qbr
+    - arr
+    - prep
+  type: feedback
+---
+QBR prep: ARR trend first.
+EOF
+out=$(json UserPromptSubmit "Prep me for the Acme QBR, show ARR" | bash "$s/recall.sh")
+check "recall reads a multi-line keyword list and 3-letter terms" '[[ "$out" == *"ARR trend first"* ]]'
+out=$(json UserPromptSubmit "the and for you are" | bash "$s/recall.sh")
+check "3-letter filler words never match" '[ -z "$out" ]'
+rm -f "$mem/feedback-qbr-arr.md"
+
+# --- session start
+out=$(json SessionStart "" | bash "$s/session-start.sh")
+check "start prints house rules" '[[ "$out" == *"HOUSE RULES"* ]]'
+check "start prints the memory folder" '[[ "$out" == *"your memory folder is $mem"* ]]'
+check "first start prints the welcome" '[[ "$out" == *"Memory is on"* ]]'
+check "under 5 memories: no tidy notice" '[[ "$out" != *"tidy is due"* ]]'
+out=$(json SessionStart "" | bash "$s/session-start.sh")
+check "welcome only once" '[[ "$out" != *"Memory is on"* ]]'
+
+for i in 1 2 3; do printf -- '---\nname: m%s\n---\nx\n' "$i" > "$mem/m$i.md"; done
+echo 100 > "$mem/.kit/last-tidy"
+out=$(json SessionStart "" | bash "$s/session-start.sh")
+check "tidy due after 7 days" '[[ "$out" == *"tidy is due"* ]]'
+date +%s > "$mem/.kit/last-tidy"
+out=$(json SessionStart "" | bash "$s/session-start.sh")
+check "tidy not due right after a tidy" '[[ "$out" != *"tidy is due"* ]]'
+check "house rules under 4,000 characters" '[ "$(wc -c < "$repo/plugins/memory-kit/house-rules.md")" -le 4000 ]'
+
+# --- speed: 300 memories
+for i in $(seq 1 300); do printf -- '---\nname: note %s\ndescription: filler memory number %s\nkeywords: [filler, n%s]\n---\nbody\n' "$i" "$i" "$i" > "$mem/f$i.md"; done
+t0=$(date +%s)
+json UserPromptSubmit "renewal brief" | bash "$s/recall.sh" > /dev/null
+t1=$(date +%s)
+check "recall over 300 memories under ${MK_SLOW_SECONDS:-3} seconds" '[ $((t1 - t0)) -lt ${MK_SLOW_SECONDS:-3} ]'
+
+echo "passed $pass, failed $fails"
+[ "$fails" -eq 0 ]
