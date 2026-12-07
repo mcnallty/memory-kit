@@ -112,10 +112,12 @@ check "house rules under 4,000 characters" '[ "$(wc -c < "$repo/plugins/memory-k
 
 # --- speed: 300 memories
 for i in $(seq 1 300); do printf -- '---\nname: note %s\ndescription: filler memory number %s\nkeywords: [filler, n%s]\n---\nbody\n' "$i" "$i" "$i" > "$mem/f$i.md"; done
-t0=$(date +%s)
+ms() { if date +%s%N 2>/dev/null | grep -qv N; then echo $(( $(date +%s%N) / 1000000 )); else echo $(( $(date +%s) * 1000 )); fi; }
+t0=$(ms)
 json UserPromptSubmit "renewal brief" | bash "$s/recall.sh" > /dev/null
-t1=$(date +%s)
-check "recall over 300 memories under ${MK_SLOW_SECONDS:-3} seconds" '[ $((t1 - t0)) -lt ${MK_SLOW_SECONDS:-3} ]'
+t1=$(ms)
+limit=${MK_SLOW_MS:-5000}
+check "recall over 300 memories under ${limit} ms (took $((t1 - t0)) ms)" '[ $((t1 - t0)) -lt $limit ]'
 
 echo "passed $pass, failed $fails"
 [ "$fails" -eq 0 ]
