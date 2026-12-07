@@ -92,6 +92,22 @@ out=$(json UserPromptSubmit "the and for you are" | bash "$s/recall.sh")
 check "3-letter filler words never match" '[ -z "$out" ]'
 rm -f "$mem/feedback-qbr-arr.md"
 
+cat > "$mem/project-acme.md" <<'EOF'
+---
+name: acme-account
+description: Acme account context
+keywords: [acme, account]
+---
+Acme: champion left in November.
+EOF
+out=$(printf '{"transcript_path":"%s","cwd":"/Users/x/Acme Account Notes","prompt":"what is on my calendar"}' "$tp" | bash "$s/recall.sh")
+check "folder name in the payload does not trigger recall" '[ -z "$out" ]'
+out=$(printf '{"transcript_path":"%s","prompt":"first line\nacme account status","cwd":"/n"}' "$tp" | bash "$s/recall.sh")
+check "escaped newline in the prompt still splits words" '[[ "$out" == *"champion left"* ]]'
+out=$(printf '{"transcript_path":"%s","prompt":"say \\"acme\\" account please","cwd":"/n"}' "$tp" | bash "$s/recall.sh")
+check "escaped quotes inside the prompt are handled" '[[ "$out" == *"champion left"* ]]'
+rm -f "$mem/project-acme.md"
+
 # --- session start
 out=$(json SessionStart "" | bash "$s/session-start.sh")
 check "start prints house rules" '[[ "$out" == *"HOUSE RULES"* ]]'

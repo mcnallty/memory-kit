@@ -7,7 +7,7 @@ description: Writes a plain one-page report of what Claude has learned about the
 
 ## Steps
 
-1. Read the memory folder (your auto memory directory; the session start printed it), its `archive/` folder, `.kit/counts.jsonl` and `.kit/recall-log.tsv`.
+1. Read your own auto memory directory, its `archive/` folder, `.kit/counts.jsonl` and `.kit/recall-log.tsv`.
 2. Write the report as a markdown note at `Claude/Memory report YYYY-MM.md` inside the folder this session opened (their notes folder). Create the `Claude` folder if missing. If that note exists for this month, replace it.
 3. Use this shape, in plain words, no file names in the headings:
 
@@ -23,6 +23,9 @@ description: Writes a plain one-page report of what Claude has learned about the
 ## Most used this month
 - <lesson> (brought back <N> times)
 
+## Maybe no longer needed (not brought back in 60 days)
+- <lesson> - say "retire <short name>" if you no longer need it
+
 ## Retired this month
 - <lesson> - <why: replaced / contradicted / unused 60 days> - say "restore <short name>" to bring it back
 
@@ -33,4 +36,5 @@ description: Writes a plain one-page report of what Claude has learned about the
 4. Write the current month (YYYY-MM) to `.kit/last-report`.
 5. Tell them in one line where the note is, for example: "Your memory report is in Claude/Memory report 2026-12."
 
-"Restore <name>" means move that file back from `archive/` and put its line back in `MEMORY.md`.
+- "Restore <name>": move the newest archived copy back, dropping the date suffix. If a memory with that name is already active, ask which to keep instead of overwriting. Put its line back in `MEMORY.md`.
+- "Retire <name>": archive it the way the memory-tidy skill describes (dated name, never overwrite, remove its index and standing-rule lines).
