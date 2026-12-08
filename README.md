@@ -12,13 +12,28 @@ Works in the **Claude desktop app** (Code tab) and in Claude Code in a terminal.
 
 ## Install
 
-### Desktop app (no typing)
+### Desktop app (one message)
+
+In the desktop app, typing `/plugin marketplace add` opens the plugins screen, and that screen has no way to add a marketplace. So ask Claude to add the kit to your settings instead.
 
 1. Open the Claude desktop app and go to the **Code** tab. Open your notes folder (for example your Obsidian vault).
-2. Click **+** next to the message box, then **Plugins**, then **Browse plugins** (or **Plugins** in the sidebar).
-3. Add a marketplace: `mcnallty/memory-kit`.
-4. Install **memory-kit**.
-5. Start a new session. Claude's first reply ends with: *"Memory is on..."*. That's it.
+2. Paste this message and send it. If Claude asks to edit the file, say yes.
+
+   ```
+   Add the memory kit to my Claude settings file, ~/.claude/settings.json. Create the file if it does not exist. Merge, never overwrite: keep every setting already in the file. Add this entry inside "extraKnownMarketplaces" (create that key if missing):
+   "memory-kit": { "source": { "source": "github", "repo": "mcnallty/memory-kit" } }
+   Add this entry inside "enabledPlugins" (create that key if missing):
+   "memory-kit@memory-kit": true
+   Then check the file is still valid JSON and show me only the lines you added.
+   ```
+
+3. Quit the app fully, not just its window (on a Mac, press Cmd+Q). Then reopen it.
+4. Open a new session in your notes folder. It shows nothing until you type. Type any message. Claude's reply ends with: *"Memory is on..."*.
+5. Type `check my kit`. The last line should say **Kit working**.
+
+Not confirmed yet: whether the first restart always installs the kit, or only turns it on. Claude Code fetches the kit in the background after it starts, so it may need one more restart. The check settles it. If it says the kit is turned on but not installed, or Claude does not run a check at all, quit fully and reopen once more.
+
+Do not ask Claude "is memory on" to test the kit. Claude Code has its own memory, so it says yes without the kit. Use `check my kit`.
 
 ### Terminal
 
@@ -26,6 +41,8 @@ Works in the **Claude desktop app** (Code tab) and in Claude Code in a terminal.
 /plugin marketplace add mcnallty/memory-kit
 /plugin install memory-kit@memory-kit
 ```
+
+Then start a new session and type `check my kit`.
 
 ### Company-wide (admins)
 
@@ -54,6 +71,7 @@ Roll out to one person first, then the group. To switch it off for everyone, set
 | "restore board deck length" | It comes back |
 | "what do you know about me" / "show my memory report" | A one-page report in `Claude/` in your notes |
 | "tidy my memory" | Runs the weekly tidy now |
+| "check my kit" | Checks the kit is installed and working. Changes nothing |
 
 Claude also saves what it writes for you (briefs, drafts) in a `Claude` folder inside your notes folder, with dated names. It never edits your own notes unless you ask.
 
@@ -65,6 +83,7 @@ Claude also saves what it writes for you (briefs, drafts) in a `Claude` folder i
 | Recall | Each message you send | Matches your words against every saved lesson's name, description and keywords; adds the top 3 to Claude's context ([recall.sh](plugins/memory-kit/scripts/recall.sh)) |
 | Weekly tidy | First session after 7 days | Merge, retire, promote repeats, add keywords, count ([memory-tidy](plugins/memory-kit/skills/memory-tidy/SKILL.md)) |
 | Monthly report | First tidy of each month | One page in your notes, with undo ([memory-report](plugins/memory-kit/skills/memory-report/SKILL.md)) |
+| Kit check | When you say "check my kit" | Read-only: installed and which version, start hook has run, memories with keywords, last tidy, lesson count; then "Kit working" or "Kit not working" ([memory-check](plugins/memory-kit/skills/memory-check/SKILL.md), [check.sh](plugins/memory-kit/scripts/check.sh)) |
 
 Built on Claude Code's own auto memory (`MEMORY.md` plus one file per lesson in `~/.claude/projects/<folder>/memory/`), so you can also see and edit everything in the desktop app's memory view. The scripts use only `bash`, `sed` and `awk`: no Node, Python or other installs. The kit's own bookkeeping lives in a `.kit` folder inside the memory folder (last tidy time, which lessons were brought back, counts).
 

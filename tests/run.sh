@@ -10,6 +10,7 @@ check() { if eval "$2"; then pass=$((pass + 1)); else fails=$((fails + 1)); echo
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"
+unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR
 mkdir -p "$HOME/.claude/projects/-notes/memory"
 mem="$HOME/.claude/projects/-notes/memory"
 tp="$HOME/.claude/projects/-notes/abc123.jsonl"
@@ -159,6 +160,83 @@ d=$(. "$s/lib.sh"; PATH=/no-such-dir; mk_memdir "{\"transcript_path\":\"$tp\",\"
 check "memory folder resolves with no outside programs (no slow process starts)" '[ "$d" = "$proj/$(san "$(abs "$work/bare.git")")/memory" ]'
 d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/vault//sub/\"}"; printf '%s' "$MK_MEMDIR")
 check "doubled and trailing slashes in the folder path are ignored" '[ "$d" = "$proj/$(san "$work/vault")/memory" ]'
+
+# --- kit check (read-only)
+ck="$s/check.sh"
+km="$work/check/memory"
+plist="$HOME/.claude/plugins/installed_plugins.json"
+mkdir -p "$km"
+out=$(bash "$ck" "$km")
+check "check: plugin missing fails" '[[ "$out" == *"FAIL: memory-kit is not in the installed plugins list"* ]]'
+check "check: plugin missing ends Kit not working" '[[ "$out" == *"Kit not working: the plugin is not installed."* ]]'
+printf '{"enabledPlugins": {"memory-kit@memory-kit": true}}\n' > "$HOME/.claude/settings.json"
+out=$(bash "$ck" "$km")
+check "check: on in settings but not installed says quit and reopen" '[[ "$out" == *"turned on in settings but not installed"* && "$out" == *"quit the app fully"* ]]'
+rm -f "$HOME/.claude/settings.json"
+mkdir -p "$HOME/.claude/plugins"
+cat > "$plist" <<'EOF'
+{
+  "version": 2,
+  "plugins": {
+    "other@market": [
+      { "scope": "user", "version": "9.9.9" }
+    ],
+    "memory-kit@memory-kit": [
+      {
+        "scope": "user",
+        "installPath": "C:\\Users\\exec\\.claude\\plugins\\cache\\memory-kit\\memory-kit\\0.1.4",
+        "version": "0.1.4",
+        "installedAt": "2026-12-08T18:00:00.000Z"
+      }
+    ]
+  }
+}
+EOF
+out=$(bash "$ck" "$km")
+check "check: plugin present passes with its version" '[[ "$out" == *"PASS: memory-kit is installed (0.1.4)"* ]]'
+check "check: plugin present but no .kit folder fails" '[[ "$out" == *"FAIL: the memory folder has no .kit folder"* && "$out" == *"Kit not working: the kit'"'"'s start hook has not run"* ]]'
+check "check: no memory files is not a failure" '[[ "$out" == *"PASS: no memory files yet"* ]]'
+check "check: last tidy not recorded" '[[ "$out" == *"INFO: last tidy: not recorded"* ]]'
+check "check: lesson count with no lessons" '[[ "$out" == *"INFO: 0 lessons saved"* ]]'
+mkdir -p "$km/.kit"
+printf -- '- [a](a.md)\n' > "$km/MEMORY.md"
+printf -- '---\nname: a\ndescription: x\n---\nbody keywords: not frontmatter\n' > "$km/a.md"
+printf -- '---\nname: b\n---\nb\n' > "$km/b.md"
+printf -- 'keywords: [no, frontmatter]\n' > "$km/c.md"
+out=$(bash "$ck" "$km")
+check "check: zero keyword files fails" '[[ "$out" == *"FAIL: none of 3 memory files has a keywords line"* && "$out" == *"Kit not working: no memory has recall keywords"* ]]'
+echo 1765000000 > "$km/.kit/last-tidy"
+out=$(bash "$ck" "$km")
+check "check: weekly clock start shown when no tidy ran" '[[ "$out" == *"INFO: no tidy has run yet; the weekly clock started 2025-12-06"* ]]'
+printf -- '---\r\nname: d\r\nkeywords: [renewal, brief]\r\n---\r\nd\r\n' > "$km/d.md"
+printf -- '---\nname: e\nmetadata:\n  keywords:\n    - qbr\n---\ne\n' > "$km/e.md"
+printf -- '- [more](index-archive.md)\n' > "$km/index-archive.md"
+printf '{"date":"2026-12-01","memories":4,"merged":0}\n{"date":"2026-12-08","memories":5,"merged":1}\n' > "$km/.kit/counts.jsonl"
+before=$( (cd "$work" && find . | sort && find . -type f -exec cksum {} + | sort) )
+out=$(bash "$ck" "$km")
+after=$( (cd "$work" && find . | sort && find . -type f -exec cksum {} + | sort) )
+check "check: healthy keyword count (CRLF and nested keywords count, index and MEMORY.md skipped)" '[[ "$out" == *"PASS: 2 of 5 memory files have a keywords line"* ]]'
+check "check: healthy .kit line names the folder" '[[ "$out" == *"PASS: the memory folder has a .kit folder ($km)"* ]]'
+check "check: last tidy from the newest counts line" '[[ "$out" == *"INFO: last tidy 2026-12-08"* ]]'
+check "check: lesson count with the count at the last tidy" '[[ "$out" == *"INFO: 5 lessons saved (5 at the last tidy)"* ]]'
+check "check: healthy ends Kit working" '[ "$(printf "%s\n" "$out" | tail -n 1)" = "Kit working: it is installed and its start hook has run for this project." ]'
+check "check: every line starts PASS, FAIL, INFO or Kit" '! printf "%s\n" "$out" | grep -vqE "^(PASS|FAIL|INFO): |^Kit (not )?working: "'
+check "check: changes no file or folder" '[ "$before" = "$after" ]'
+out=$(bash "$ck" "${km//\//\\}")
+check "check: backslashes in the folder argument work" '[[ "$out" == *"PASS: 2 of 5 memory files"* ]]'
+nb="$work/notesB"
+mkdir -p "$nb"
+nbm="$proj/$(san "$(abs "$nb")")/memory"
+mkdir -p "$nbm/.kit"
+out=$(cd "$nb" && bash "$ck")
+check "check: with no folder given, finds the one the hooks use" '[[ "$out" == *"has a .kit folder ($nbm)"* ]]'
+out=$(bash "$ck" "$work/no-such-folder")
+check "check: missing memory folder fails without creating it" '[[ "$out" == *"FAIL: no memory folder at"* ]] && [ ! -e "$work/no-such-folder" ]'
+mkdir -p "$work/pc"
+mv "$plist" "$work/pc/installed_plugins.json"
+out=$(CLAUDE_CODE_PLUGIN_CACHE_DIR="$work/pc" bash "$ck" "$km")
+check "check: follows a moved plugins folder" '[[ "$out" == *"PASS: memory-kit is installed (0.1.4)"* ]]'
+rm -f "$work/pc/installed_plugins.json"
 
 # --- speed: 300 memories
 for i in $(seq 1 300); do printf -- '---\nname: note %s\ndescription: filler memory number %s\nkeywords: [filler, n%s]\n---\nbody\n' "$i" "$i" "$i" > "$mem/f$i.md"; done
