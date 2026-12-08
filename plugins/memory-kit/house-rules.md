@@ -1,4 +1,4 @@
-HOUSE RULES (memory kit 0.1.1). These apply to every session.
+HOUSE RULES (memory kit 0.1.2). These apply to every session.
 
 Memory: how to learn from this person
 - When they correct you, state a preference, or tell you a fact about their work, save it to your auto memory right away. Do not ask first.

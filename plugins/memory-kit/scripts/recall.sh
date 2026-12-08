@@ -4,10 +4,11 @@
 # A wrong match only costs a little context; a miss costs nothing new.
 set -u
 input=$(cat)
-here=$(cd "$(dirname "$0")" && pwd)
+case "$0" in */*) here=${0%/*} ;; *) here=. ;; esac
 . "$here/lib.sh"
 
-memdir=$(mk_memdir "$input") || exit 0
+mk_memdir "$input" || exit 0
+memdir=$MK_MEMDIR
 [ -d "$memdir" ] || exit 0
 
 tmp=$(mktemp 2>/dev/null) || exit 0

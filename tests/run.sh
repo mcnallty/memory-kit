@@ -62,19 +62,19 @@ out=$(printf 'not json at all' | bash "$s/recall.sh"); rc=$?
 check "recall exits 0 on bad input" '[ "$rc" -eq 0 ]'
 
 wpath='C:\\Users\\exec\\.claude\\projects\\-notes\\x.jsonl'
-d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$wpath\"}")
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$wpath\"}"; printf '%s' "$MK_MEMDIR")
 check "Windows transcript path maps to memory folder" '[ "$d" = "C:/Users/exec/.claude/projects/-notes/memory" ]'
 
-d=$(MEMORY_KIT_DIR=/x/y bash -c ". '$s/lib.sh'; mk_memdir '{}'")
+d=$(MEMORY_KIT_DIR=/x/y bash -c ". '$s/lib.sh'; mk_memdir '{}'; printf '%s' \"\$MK_MEMDIR\"")
 check "MEMORY_KIT_DIR overrides" '[ "$d" = "/x/y" ]'
 
 printf '{"autoMemoryDirectory": "~/mem"}' > "$HOME/.claude/settings.json"
-d=$(. "$s/lib.sh"; mk_memdir '{}')
+d=$(. "$s/lib.sh"; mk_memdir '{}'; printf '%s' "$MK_MEMDIR")
 check "autoMemoryDirectory with ~ expands" '[ "$d" = "$HOME/mem" ]'
 cat > "$HOME/.claude/settings.json" <<'EOF'
 {"autoMemoryDirectory": "D:\\Claude\\memory"}
 EOF
-d=$(. "$s/lib.sh"; mk_memdir '{}')
+d=$(. "$s/lib.sh"; mk_memdir '{}'; printf '%s' "$MK_MEMDIR")
 check "Windows path in settings is decoded" '[ "$d" = "D:/Claude/memory" ]'
 rm -f "$HOME/.claude/settings.json"
 
@@ -118,6 +118,7 @@ out=$(json SessionStart "" | bash "$s/session-start.sh")
 check "start prints house rules" '[[ "$out" == *"HOUSE RULES"* ]]'
 check "start prints the memory folder" '[[ "$out" == *"your memory folder is $mem"* ]]'
 check "first start prints the welcome" '[[ "$out" == *"Memory is on"* ]]'
+check "welcome comes before the house rules" '[ "${out%%HOUSE RULES*}" != "$out" ] && [[ "${out%%HOUSE RULES*}" == *"Memory is on"* ]]'
 check "under 5 memories: no tidy notice" '[[ "$out" != *"tidy is due"* ]]'
 out=$(json SessionStart "" | bash "$s/session-start.sh")
 check "welcome only once" '[[ "$out" != *"Memory is on"* ]]'
@@ -139,20 +140,24 @@ san() { printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g'; }
 abs() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
 proj="$HOME/.claude/projects"
 mkdir -p "$work/vault/.git" "$work/vault/sub"
-d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/vault/sub\"}")
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/vault/sub\"}"; printf '%s' "$MK_MEMDIR")
 check "inside a repo: memory keyed on the repo folder" '[ "$d" = "$proj/$(san "$work/vault")/memory" ]'
 mkdir -p "$work/bare.git/worktrees/wt" "$work/wt"
 printf '../..\n' > "$work/bare.git/worktrees/wt/commondir"
 printf 'gitdir: %s/bare.git/worktrees/wt\n' "$work" > "$work/wt/.git"
-d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt\"}")
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt\"}"; printf '%s' "$MK_MEMDIR")
 check "worktree of a bare repo: keyed on the bare repo" '[ "$d" = "$proj/$(san "$(abs "$work/bare.git")")/memory" ]'
 mkdir -p "$work/vault/.git/worktrees/wt2" "$work/wt2"
 printf '../..\n' > "$work/vault/.git/worktrees/wt2/commondir"
 printf 'gitdir: %s/vault/.git/worktrees/wt2\n' "$work" > "$work/wt2/.git"
-d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt2\"}")
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt2\"}"; printf '%s' "$MK_MEMDIR")
 check "worktree of an ordinary repo: keyed on the main folder" '[ "$d" = "$proj/$(san "$(abs "$work/vault")")/memory" ]'
-d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/novault\"}")
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/novault\"}"; printf '%s' "$MK_MEMDIR")
 check "outside a repo: folder beside the transcript" '[ "$d" = "$mem" ]'
+d=$(. "$s/lib.sh"; PATH=/no-such-dir; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt\"}"; printf '%s' "$MK_MEMDIR")
+check "memory folder resolves with no outside programs (no slow process starts)" '[ "$d" = "$proj/$(san "$(abs "$work/bare.git")")/memory" ]'
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/vault//sub/\"}"; printf '%s' "$MK_MEMDIR")
+check "doubled and trailing slashes in the folder path are ignored" '[ "$d" = "$proj/$(san "$work/vault")/memory" ]'
 
 # --- speed: 300 memories
 for i in $(seq 1 300); do printf -- '---\nname: note %s\ndescription: filler memory number %s\nkeywords: [filler, n%s]\n---\nbody\n' "$i" "$i" "$i" > "$mem/f$i.md"; done
