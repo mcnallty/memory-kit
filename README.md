@@ -47,6 +47,8 @@ Roll out to one person first, then the group. To switch it off for everyone, set
 | You say | What happens |
 |---|---|
 | Any correction or preference ("keep it to 5 bullets") | Saved at once; one "Noted" line |
+| A lasting fact about you ("I run the PMO team") | Saved at once; one "Noted" line |
+| Figures that change ("$120K at risk, renews Jan 31") | Used in the note it writes, never saved as a memory |
 | "undo" or "forget that" | The last saved lesson moves to an archive. Nothing is ever deleted |
 | "undo board deck length" | That named lesson is archived |
 | "restore board deck length" | It comes back |

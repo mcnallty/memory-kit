@@ -116,6 +116,7 @@ rm -f "$mem/project-acme.md"
 # --- session start
 out=$(json SessionStart "" | bash "$s/session-start.sh")
 check "start prints house rules" '[[ "$out" == *"HOUSE RULES"* ]]'
+check "house rules say not to save figures that change" '[[ "$out" == *"Do not save numbers, dates or status that change"* ]]'
 check "start prints the memory folder" '[[ "$out" == *"your memory folder is $mem"* ]]'
 check "first start prints the welcome" '[[ "$out" == *"Memory is on"* ]]'
 check "welcome comes before the house rules" '[ "${out%%HOUSE RULES*}" != "$out" ] && [[ "${out%%HOUSE RULES*}" == *"Memory is on"* ]]'
