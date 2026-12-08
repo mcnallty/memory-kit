@@ -130,6 +130,29 @@ date +%s > "$mem/.kit/last-tidy"
 out=$(json SessionStart "" | bash "$s/session-start.sh")
 check "tidy not due right after a tidy" '[[ "$out" != *"tidy is due"* ]]'
 check "house rules under 4,000 characters" '[ "$(wc -c < "$repo/plugins/memory-kit/house-rules.md")" -le 4000 ]'
+check "house pack under 4,000 characters" '[ "$(wc -c < "$repo/plugins/memory-kit/house-pack.md")" -le 4000 ]'
+check "start prints the house pack to its last rule" '[[ "$out" == *"Check a number against what you already know before showing it."* ]]'
+check "start prints the last house rule before the pack" '[[ "$out" == *"Never answer \"I couldn'"'"'t find that\" when the tool failed."* ]]'
+
+# --- memory folder when the notes folder sits in a git repository
+san() { printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g'; }
+abs() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
+proj="$HOME/.claude/projects"
+mkdir -p "$work/vault/.git" "$work/vault/sub"
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/vault/sub\"}")
+check "inside a repo: memory keyed on the repo folder" '[ "$d" = "$proj/$(san "$work/vault")/memory" ]'
+mkdir -p "$work/bare.git/worktrees/wt" "$work/wt"
+printf '../..\n' > "$work/bare.git/worktrees/wt/commondir"
+printf 'gitdir: %s/bare.git/worktrees/wt\n' "$work" > "$work/wt/.git"
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt\"}")
+check "worktree of a bare repo: keyed on the bare repo" '[ "$d" = "$proj/$(san "$(abs "$work/bare.git")")/memory" ]'
+mkdir -p "$work/vault/.git/worktrees/wt2" "$work/wt2"
+printf '../..\n' > "$work/vault/.git/worktrees/wt2/commondir"
+printf 'gitdir: %s/vault/.git/worktrees/wt2\n' "$work" > "$work/wt2/.git"
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/wt2\"}")
+check "worktree of an ordinary repo: keyed on the main folder" '[ "$d" = "$proj/$(san "$(abs "$work/vault")")/memory" ]'
+d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/novault\"}")
+check "outside a repo: folder beside the transcript" '[ "$d" = "$mem" ]'
 
 # --- speed: 300 memories
 for i in $(seq 1 300); do printf -- '---\nname: note %s\ndescription: filler memory number %s\nkeywords: [filler, n%s]\n---\nbody\n' "$i" "$i" "$i" > "$mem/f$i.md"; done

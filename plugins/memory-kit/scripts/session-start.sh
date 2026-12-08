@@ -11,6 +11,11 @@ if [ -f "$root/house-rules.md" ]; then
   head -c 4000 "$root/house-rules.md"
   echo
 fi
+if [ -f "$root/house-pack.md" ]; then
+  echo
+  head -c 4000 "$root/house-pack.md"
+  echo
+fi
 
 memdir=$(mk_memdir "$input") || exit 0
 mkdir -p "$memdir/.kit" 2>/dev/null || exit 0
