@@ -71,7 +71,7 @@ Roll out to one person first, then the group. To switch it off for everyone, set
 | "restore board deck length" | It comes back |
 | "what do you know about me" / "show my memory report" | A one-page report in `Claude/` in your notes |
 | "tidy my memory" | Runs the weekly tidy now |
-| "check my kit" | Checks the kit is installed and working. Changes nothing |
+| "check my kit" | Checks the kit is installed and its start hook has run. The check script itself changes nothing, but typing the message also runs the normal recall hook, which uses a temporary file and may add a line to the recall log |
 
 Claude also saves what it writes for you (briefs, drafts) in a `Claude` folder inside your notes folder, with dated names. It never edits your own notes unless you ask.
 
@@ -83,7 +83,7 @@ Claude also saves what it writes for you (briefs, drafts) in a `Claude` folder i
 | Recall | Each message you send | Matches your words against every saved lesson's name, description and keywords; adds the top 3 to Claude's context ([recall.sh](plugins/memory-kit/scripts/recall.sh)) |
 | Weekly tidy | First session after 7 days | Merge, retire, promote repeats, add keywords, count ([memory-tidy](plugins/memory-kit/skills/memory-tidy/SKILL.md)) |
 | Monthly report | First tidy of each month | One page in your notes, with undo ([memory-report](plugins/memory-kit/skills/memory-report/SKILL.md)) |
-| Kit check | When you say "check my kit" | Read-only: installed and which version, start hook has run, memories with keywords, last tidy, lesson count; then "Kit working" or "Kit not working" ([memory-check](plugins/memory-kit/skills/memory-check/SKILL.md), [check.sh](plugins/memory-kit/scripts/check.sh)) |
+| Kit check | When you say "check my kit" | check.sh itself makes no changes (the recall hook that runs on your message still uses a temp file and may append to the recall log). Installed and which version, start hook has run (proven by the mark only that hook writes), memories with keywords, last tidy, lesson count; then "Kit working", "Kit installed; startup hook not yet proven" or "Kit not working". Symlinks and network paths are skipped and reported ([memory-check](plugins/memory-kit/skills/memory-check/SKILL.md), [check.sh](plugins/memory-kit/scripts/check.sh)) |
 
 Built on Claude Code's own auto memory (`MEMORY.md` plus one file per lesson in `~/.claude/projects/<folder>/memory/`), so you can also see and edit everything in the desktop app's memory view. The scripts use only `bash`, `sed` and `awk`: no Node, Python or other installs. The kit's own bookkeeping lives in a `.kit` folder inside the memory folder (last tidy time, which lessons were brought back, counts).
 

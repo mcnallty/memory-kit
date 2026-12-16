@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Read-only kit check, run by the memory-check skill. Prints one PASS or FAIL
 # line per check, two INFO lines, then "Kit working" or "Kit not working" with
-# the reason. It creates, edits and tidies nothing.
+# the reason. It creates, edits and tidies nothing. It reads no whole settings
+# file (only the keys it needs) and skips symlinks and network paths.
 #
 # Usage: bash check.sh [memory folder]
 # With no folder it finds the one the hooks use, from the current folder.
@@ -9,7 +10,8 @@ set -u
 case "$0" in */*) here=${0%/*} ;; *) here=. ;; esac
 . "$here/lib.sh"
 
-reason=""
+reason="" note="" net=0
+isnet() { case "$1" in //*|\\\\*) return 0 ;; esac; return 1; }
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; [ -n "$reason" ] || reason=$2; }
 
@@ -18,8 +20,10 @@ fail() { echo "FAIL: $1"; [ -n "$reason" ] || reason=$2; }
 conf=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 list="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$conf/plugins}/installed_plugins.json"
 settings="$conf/settings.json"
-key="" ver=""
-if [ -f "$list" ]; then
+key="" ver="" installok=0
+if [ -L "$list" ]; then
+  echo "INFO: installed plugins list skipped (symlink)"
+elif [ -f "$list" ]; then
   json=""
   IFS= read -r -d '' json < "$list" || true
   re='"(memory-kit@[^"]*)"[[:space:]]*:[[:space:]]*\[([^]]*)\]'
@@ -28,17 +32,33 @@ if [ -f "$list" ]; then
     entry=${BASH_REMATCH[2]}
     vre='"version"[[:space:]]*:[[:space:]]*"([^"]*)"'
     [[ $entry =~ $vre ]] && ver=${BASH_REMATCH[1]}
+    ire='"installPath"[[:space:]]*:[[:space:]]*"([^"]+)"'
+    if [[ $entry =~ $ire ]]; then
+      ipath=${BASH_REMATCH[1]}
+      ipath=${ipath//\\\\//}
+      ipath=${ipath//\\//}
+      if isnet "$ipath"; then
+        installok=1
+        echo "INFO: install folder is a network path, not checked"
+      elif [ -d "$ipath" ]; then
+        installok=1
+      fi
+    fi
   fi
 fi
-if [ -n "$key" ]; then
+if [ -n "$key" ] && [ "$installok" -eq 1 ]; then
   pass "memory-kit is installed (${ver:-version not recorded})"
+elif [ -n "$key" ]; then
+  fail "memory-kit is listed but its install folder is missing or empty" "it is listed as installed but its install folder is missing; reinstall it, quit the app fully, reopen it"
 else
   on=0
-  if [ -f "$settings" ]; then
-    s=""
-    IFS= read -r -d '' s < "$settings" || true
+  if [ -L "$settings" ]; then
+    echo "INFO: settings file skipped (symlink)"
+  elif [ -f "$settings" ]; then
     ere='"memory-kit@memory-kit"[[:space:]]*:[[:space:]]*true'
-    [[ $s =~ $ere ]] && on=1
+    while IFS= read -r sl || [ -n "$sl" ]; do
+      if [[ $sl =~ $ere ]]; then on=1; break; fi
+    done < "$settings"
   fi
   if [ "$on" -eq 1 ]; then
     fail "memory-kit is turned on in settings but not installed" "it is turned on but not installed yet; quit the app fully, reopen it, then type any message"
@@ -49,28 +69,44 @@ fi
 
 # 2. The memory folder has the kit's .kit folder (made by the start hook).
 if [ $# -ge 1 ] && [ -n "$1" ]; then
-  memdir=${1//\\//}
+  memdir=$1
+  isnet "$memdir" && net=1
+  memdir=${memdir//\\//}
 else
   mk_abs .
   cwd=${MK_ABS:-$PWD}
   memdir=""
-  mk_memdir "{\"transcript_path\":\"$HOME/.claude/projects/${cwd//[^A-Za-z0-9]/-}/check.jsonl\",\"cwd\":\"$cwd\"}" && memdir=$MK_MEMDIR
+  mk_memdir "{\"transcript_path\":\"$conf/projects/${cwd//[^A-Za-z0-9]/-}/check.jsonl\",\"cwd\":\"$cwd\"}" && memdir=$MK_MEMDIR
+  isnet "$memdir" && net=1
 fi
 memdir=${memdir%/}
-if [ -z "$memdir" ] || [ ! -d "$memdir" ]; then
+kit=0
+if [ "$net" -eq 1 ]; then
+  echo "INFO: network path, not checked ($memdir)"
+  note="the memory folder is a network path, not checked"
+elif [ -z "$memdir" ] || [ ! -d "$memdir" ]; then
   fail "no memory folder at ${memdir:-(not found)}" "this project has no memory folder yet"
+elif [ -L "$memdir/.kit" ]; then
+  echo "INFO: .kit folder skipped (symlink)"
+  note="the .kit folder is a symlink, so the start hook was not checked"
 elif [ -d "$memdir/.kit" ]; then
+  kit=1
   pass "the memory folder has a .kit folder ($memdir)"
 else
   fail "the memory folder has no .kit folder ($memdir)" "the kit's start hook has not run for this project"
 fi
+# Only the start hook writes .kit/welcomed (the recall hook also makes .kit, so
+# the folder alone proves nothing).
+proven=0
+[ "$kit" -eq 1 ] && [ -f "$memdir/.kit/welcomed" ] && [ ! -L "$memdir/.kit/welcomed" ] && proven=1
 
 # 3. Memory files with a keywords: line in their frontmatter.
 total=0 withkw=0
-if [ -d "$memdir" ]; then
+if [ "$net" -eq 0 ] && [ -d "$memdir" ]; then
   for f in "$memdir"/*.md; do
-    [ -f "$f" ] || continue
     b=${f##*/}
+    if [ -L "$f" ]; then echo "INFO: $b skipped (symlink)"; continue; fi
+    [ -f "$f" ] || continue
     [ "$b" = MEMORY.md ] && continue
     [[ $b == index-* ]] && continue
     total=$((total + 1))
@@ -90,7 +126,9 @@ if [ -d "$memdir" ]; then
     done < "$f"
   done
 fi
-if [ "$total" -eq 0 ]; then
+if [ "$net" -eq 1 ]; then
+  :
+elif [ "$total" -eq 0 ]; then
   pass "no memory files yet, so no keywords to check"
 elif [ "$withkw" -gt 0 ]; then
   pass "$withkw of $total memory files have a keywords line"
@@ -100,7 +138,9 @@ fi
 
 # 4 and 5. Last tidy and lesson count, from the kit's .kit folder.
 lastline=""
-if [ -f "$memdir/.kit/counts.jsonl" ]; then
+if [ "$kit" -eq 1 ] && [ -L "$memdir/.kit/counts.jsonl" ]; then
+  echo "INFO: counts.jsonl skipped (symlink)"
+elif [ "$kit" -eq 1 ] && [ -f "$memdir/.kit/counts.jsonl" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     [ -n "${line%$'\r'}" ] && lastline=${line%$'\r'}
   done < "$memdir/.kit/counts.jsonl"
@@ -111,7 +151,9 @@ mre='"memories"[[:space:]]*:[[:space:]]*([0-9]+)'
 [[ $lastline =~ $dre ]] && tdate=${BASH_REMATCH[1]}
 [[ $lastline =~ $mre ]] && tcount=${BASH_REMATCH[1]}
 clock=""
-if [ -f "$memdir/.kit/last-tidy" ]; then
+if [ "$kit" -eq 1 ] && [ -L "$memdir/.kit/last-tidy" ]; then
+  echo "INFO: last-tidy skipped (symlink)"
+elif [ "$kit" -eq 1 ] && [ -f "$memdir/.kit/last-tidy" ]; then
   IFS= read -r clock < "$memdir/.kit/last-tidy" || true
   clock=${clock%$'\r'}
   case "$clock" in ''|*[!0-9]*) clock="" ;; esac
@@ -124,7 +166,7 @@ elif [ -n "$clock" ]; then
 else
   echo "INFO: last tidy: not recorded"
 fi
-if [ -d "$memdir" ]; then
+if [ "$net" -eq 0 ] && [ -d "$memdir" ]; then
   if [ -n "$tcount" ]; then
     echo "INFO: $total lessons saved ($tcount at the last tidy)"
   else
@@ -134,9 +176,13 @@ else
   echo "INFO: lesson count: not recorded"
 fi
 
-if [ -z "$reason" ]; then
+if [ -n "$reason" ]; then
+  echo "Kit not working: $reason."
+elif [ -n "$note" ]; then
+  echo "Kit installed; $note."
+elif [ "$proven" -eq 1 ]; then
   echo "Kit working: it is installed and its start hook has run for this project."
 else
-  echo "Kit not working: $reason."
+  echo "Kit installed; startup hook not yet proven (start a new session and re-check)."
 fi
 exit 0

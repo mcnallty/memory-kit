@@ -30,6 +30,8 @@ mk_abs() { MK_ABS=$(cd "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd; }); }
 mk_gitkey() {
   MK_GITKEY=""
   local w=$1 g c
+  # A network path (// or \\ start) is never touched: no .git probe, no pointer read.
+  case "$w" in //*|\\\\*) return 1 ;; esac
   while [[ $w == *//* ]]; do w=${w//\/\//\/}; done
   w=${w%/}
   while [ -n "$w" ]; do
@@ -43,6 +45,7 @@ mk_gitkey() {
       g=${g%$'\r'}
       g=${g#gitdir:}
       g=${g# }
+      case "$g" in //*|\\\\*) return 1 ;; esac
       case "$g" in
         /*|[A-Za-z]:*) ;;
         *) g="$w/$g" ;;
@@ -51,6 +54,7 @@ mk_gitkey() {
       if [ -f "$g/commondir" ]; then
         IFS= read -r c < "$g/commondir" || true
         c=${c%$'\r'}
+        case "$c" in //*|\\\\*) return 1 ;; esac
       fi
       if [ -z "$c" ]; then
         MK_GITKEY=$w
@@ -84,7 +88,7 @@ mk_memdir() {
     MK_MEMDIR=$MEMORY_KIT_DIR
     return 0
   fi
-  local s="$HOME/.claude/settings.json" d="" tp pd line
+  local s="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" d="" tp pd line
   local re='"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"([^"]*)"'
   if [ -f "$s" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
