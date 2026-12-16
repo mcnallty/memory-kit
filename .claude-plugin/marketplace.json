@@ -11,7 +11,7 @@
       "name": "memory-kit",
       "source": "./plugins/memory-kit",
       "description": "Remembers your corrections, brings them back when they matter, tidies itself weekly, and shows you a monthly report with undo.",
-      "version": "0.1.3"
+      "version": "0.1.4"
     }
   ]
 }
