@@ -6,7 +6,7 @@ allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/check.sh" *)
 
 # Kit check
 
-Read-only. Do not create, edit, move or tidy anything while running this, even if a check fails.
+Read-only: check.sh reads your Claude settings and plugin registry to find the kit, never prints their contents and sends nothing anywhere. Do not create, edit, move or tidy anything while running this, even if a check fails.
 
 1. Run this, with your own auto memory directory (the one your instructions name) as the argument:
 

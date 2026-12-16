@@ -196,7 +196,10 @@ cat > "$plist" <<'EOF'
 EOF
 ipath="$work/plugins-cache/memory-kit/0.1.4"
 mkdir -p "$ipath"
-sed -i.bak "s|INSTALLPATH|$ipath|" "$plist" && rm -f "$plist.bak"
+mkdir -p "$ipath/.claude-plugin"
+printf '{"name":"memory-kit","version":"0.1.4"}\n' > "$ipath/.claude-plugin/plugin.json"
+mk_plist() { printf '{"plugins":{"memory-kit@memory-kit":[{"scope":"user","installPath":"%s","version":"0.1.4"}]}}\n' "$1" > "$plist"; }
+mk_plist "$ipath"
 out=$(bash "$ck" "$km")
 check "check: plugin present passes with its version" '[[ "$out" == *"PASS: memory-kit is installed (0.1.4)"* ]]'
 check "check: plugin present but no .kit folder fails" '[[ "$out" == *"FAIL: the memory folder has no .kit folder"* && "$out" == *"Kit not working: the kit'"'"'s start hook has not run"* ]]'
@@ -241,6 +244,14 @@ check "check: empty registry entry does not pass" '[[ "$out" != *"PASS: memory-k
 printf '{"plugins":{"memory-kit@memory-kit":[{"version":"0.1.4","installPath":"%s/gone"}]}}\n' "$work" > "$plist"
 out=$(bash "$ck" "$km")
 check "check: registry entry with a missing install folder does not pass" '[[ "$out" != *"PASS: memory-kit is installed"* && "$out" == *"install folder is missing"* && "$out" == *"Kit not working"* ]]'
+# B: an install folder with no (or an empty) plugin.json does not pass
+mkdir -p "$work/empty-install"
+mk_plist "$work/empty-install"
+out=$(bash "$ck" "$km")
+check "check: empty install folder fails" '[[ "$out" == *"install folder is missing or has no plugin.json"* && "$out" == *"Kit not working"* && "$out" != *"Kit working"* ]]'
+mkdir -p "$work/empty-install/.claude-plugin"; : > "$work/empty-install/.claude-plugin/plugin.json"
+out=$(bash "$ck" "$km")
+check "check: empty plugin.json fails" '[[ "$out" == *"Kit not working"* ]]'
 cp "$work/plist.good" "$plist"
 # 2: symlinks are skipped, never read
 if ln -s "$work/secret-target" "$work/probe-link" 2>/dev/null && [ -L "$work/probe-link" ]; then
@@ -268,15 +279,43 @@ mv "$work/plist.hold" "$plist"
 rm -f "$HOME/.claude/settings.json"
 # 3: network paths are reported, not read
 out=$(bash "$ck" "//no-such-server/share/memory")
-check "check: a UNC folder argument is reported, not read" '[[ "$out" == *"network path, not checked"* && "$out" != *"FAIL: no memory folder"* ]]'
+check "check: a UNC folder argument is reported, not read" '[[ "$out" == *"network path in use (folder argument)"* && "$out" != *"FAIL"* ]]'
 out=$(bash "$ck" '\\\\no-such-server\\share\\memory')
-check "check: a backslash UNC folder argument is reported, not read" '[[ "$out" == *"network path, not checked"* ]]'
+check "check: a backslash UNC folder argument is reported, not read" '[[ "$out" == *"network path in use (folder argument)"* ]]'
 mkdir -p "$work/unc-wt"
 printf 'gitdir: //no-such-server/share/repo/.git/worktrees/w\n' > "$work/unc-wt/.git"
 d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"$work/unc-wt\"}"; printf '%s' "$MK_MEMDIR")
 check "UNC gitdir pointer is not followed" '[ "$d" = "$mem" ]'
 d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"//no-such-server/share/vault\"}"; printf '%s' "$MK_MEMDIR")
 check "UNC cwd is not probed for a repo" '[ "$d" = "$mem" ]'
+# A: one network gate before any file is touched
+gmsg() { [ "$out" = "network path in use ($1): check not run, nothing read" ]; }
+out=$(CLAUDE_CONFIG_DIR='//no-such-server/share/.claude' bash "$ck" "$km")
+check "check: UNC CLAUDE_CONFIG_DIR stops the run with nothing read" 'gmsg CLAUDE_CONFIG_DIR'
+out=$(CLAUDE_CONFIG_DIR='\\\\no-such-server\\share' bash "$ck" "$km")
+check "check: backslash UNC CLAUDE_CONFIG_DIR stops the run" 'gmsg CLAUDE_CONFIG_DIR'
+out=$(CLAUDE_CODE_PLUGIN_CACHE_DIR='//no-such-server/share/plugins' bash "$ck" "$km")
+check "check: UNC plugin cache dir stops the run with nothing read" 'gmsg CLAUDE_CODE_PLUGIN_CACHE_DIR'
+out=$(bash "$ck" '/\no-such-server\share\memory')
+check "check: mixed /\\ folder argument stops the run" 'gmsg "folder argument"'
+printf '{"autoMemoryDirectory": "\\\\\\\\no-such-server\\\\share"}\n' > "$HOME/.claude/settings.json"
+out=$(bash "$ck" "$km")
+check "check: UNC autoMemoryDirectory stops the run" 'gmsg autoMemoryDirectory'
+rm -f "$HOME/.claude/settings.json"
+# E: key and true on separate lines still match
+printf '{"enabledPlugins": {\n  "memory-kit@memory-kit":\n    true\n}}\n' > "$HOME/.claude/settings.json"
+mv "$plist" "$work/plist.hold"
+out=$(bash "$ck" "$km")
+check "check: multiline settings key still matches" '[[ "$out" == *"turned on in settings but not installed"* ]]'
+mv "$work/plist.hold" "$plist"
+rm -f "$HOME/.claude/settings.json"
+# F: a plugin path with & and | survives the fixture
+odd="$work/o&d|p"
+mkdir -p "$odd/.claude-plugin"; printf '{}\n' > "$odd/.claude-plugin/plugin.json"
+mk_plist "$(printf '%s' "$odd")"
+out=$(bash "$ck" "$km")
+check "check: install path with & and | is found" '[[ "$out" == *"PASS: memory-kit is installed"* ]]'
+cp "$work/plist.good" "$plist"
 # 6: CLAUDE_CONFIG_DIR is honored by auto-discovery
 cdir="$work/altconf"
 mkdir -p "$cdir"

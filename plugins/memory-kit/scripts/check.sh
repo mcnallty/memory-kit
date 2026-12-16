@@ -1,14 +1,35 @@
 #!/usr/bin/env bash
 # Read-only kit check, run by the memory-check skill. Prints one PASS or FAIL
 # line per check, two INFO lines, then "Kit working" or "Kit not working" with
-# the reason. It creates, edits and tidies nothing. It reads no whole settings
-# file (only the keys it needs) and skips symlinks and network paths.
+# the reason. It creates, edits and tidies nothing. It reads your Claude settings
+# and plugin registry to find the kit, never prints their contents, and sends
+# nothing anywhere. It skips symlinks and stops on network paths.
 #
 # Usage: bash check.sh [memory folder]
 # With no folder it finds the one the hooks use, from the current folder.
 set -u
 case "$0" in */*) here=${0%/*} ;; *) here=. ;; esac
 . "$here/lib.sh"
+
+# Network gate: before any file is touched, every path this script would use
+# (separators normalized, \ to /) is tested; one starting with // stops the run.
+gate() {
+  local p=${2//\\//}
+  case "$p" in //*) echo "network path in use ($1): check not run, nothing read"; exit 0 ;; esac
+}
+[ $# -ge 1 ] && gate "folder argument" "$1"
+gate CLAUDE_CONFIG_DIR "${CLAUDE_CONFIG_DIR:-}"
+gate CLAUDE_CODE_PLUGIN_CACHE_DIR "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-}"
+gate MEMORY_KIT_DIR "${MEMORY_KIT_DIR:-}"
+gate "HOME/.claude" "$HOME/.claude"
+# autoMemoryDirectory in the user settings (read with the same line read as lib.sh)
+_gs="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+if [ -f "$_gs" ] && [ ! -L "$_gs" ]; then
+  _gre='"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"([^"]*)"'
+  while IFS= read -r _gl || [ -n "$_gl" ]; do
+    if [[ $_gl =~ $_gre ]]; then gate autoMemoryDirectory "${BASH_REMATCH[1]}"; break; fi
+  done < "$_gs"
+fi
 
 reason="" note="" net=0
 isnet() { case "$1" in //*|\\\\*) return 0 ;; esac; return 1; }
@@ -39,8 +60,9 @@ elif [ -f "$list" ]; then
       ipath=${ipath//\\//}
       if isnet "$ipath"; then
         installok=1
+        note="the install folder is a network path, not checked"
         echo "INFO: install folder is a network path, not checked"
-      elif [ -d "$ipath" ]; then
+      elif [ -d "$ipath" ] && [ ! -L "$ipath/.claude-plugin/plugin.json" ] && [ -s "$ipath/.claude-plugin/plugin.json" ]; then
         installok=1
       fi
     fi
@@ -49,16 +71,16 @@ fi
 if [ -n "$key" ] && [ "$installok" -eq 1 ]; then
   pass "memory-kit is installed (${ver:-version not recorded})"
 elif [ -n "$key" ]; then
-  fail "memory-kit is listed but its install folder is missing or empty" "it is listed as installed but its install folder is missing; reinstall it, quit the app fully, reopen it"
+  fail "memory-kit is listed but its install folder is missing or has no plugin.json" "it is listed as installed but its install folder is missing or has no plugin.json; reinstall it, quit the app fully, reopen it"
 else
   on=0
   if [ -L "$settings" ]; then
     echo "INFO: settings file skipped (symlink)"
   elif [ -f "$settings" ]; then
-    ere='"memory-kit@memory-kit"[[:space:]]*:[[:space:]]*true'
-    while IFS= read -r sl || [ -n "$sl" ]; do
-      if [[ $sl =~ $ere ]]; then on=1; break; fi
-    done < "$settings"
+    # Newlines removed so a key and its true on separate lines still match; only
+    # the matched key text is kept, never the rest of the file.
+    hit=$(tr -d '\r\n' < "$settings" | grep -oE '"memory-kit@memory-kit"[[:space:]]*:[[:space:]]*true' | head -n 1)
+    [ -n "$hit" ] && on=1
   fi
   if [ "$on" -eq 1 ]; then
     fail "memory-kit is turned on in settings but not installed" "it is turned on but not installed yet; quit the app fully, reopen it, then type any message"
@@ -98,7 +120,7 @@ fi
 # Only the start hook writes .kit/welcomed (the recall hook also makes .kit, so
 # the folder alone proves nothing).
 proven=0
-[ "$kit" -eq 1 ] && [ -f "$memdir/.kit/welcomed" ] && [ ! -L "$memdir/.kit/welcomed" ] && proven=1
+[ "$kit" -eq 1 ] && [ ! -L "$memdir/.kit/welcomed" ] && [ -f "$memdir/.kit/welcomed" ] && proven=1
 
 # 3. Memory files with a keywords: line in their frontmatter.
 total=0 withkw=0
