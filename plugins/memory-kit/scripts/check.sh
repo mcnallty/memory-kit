@@ -2,8 +2,8 @@
 # Read-only kit check, run by the memory-check skill. Prints one PASS or FAIL
 # line per check, two INFO lines, then "Kit working" or "Kit not working" with
 # the reason. It creates, edits and tidies nothing. It reads your Claude settings
-# and plugin registry to find the kit, never prints their contents, and sends
-# nothing anywhere. It skips symlinks and stops on network paths.
+# and plugin registry to find the kit, prints only the kit version and your
+# memory folder path, and makes no network requests of its own.
 #
 # Usage: bash check.sh [memory folder]
 # With no folder it finds the one the hooks use, from the current folder.
@@ -11,19 +11,21 @@ set -u
 case "$0" in */*) here=${0%/*} ;; *) here=. ;; esac
 . "$here/lib.sh"
 
-# Network gate: before any file is touched, every path this script would use
-# (separators normalized, \ to /) is tested; one starting with // stops the run.
+# Best-effort network gate: each path this script would use (JSON \/ undone,
+# separators normalized, \ to /) is tested; one starting with // stops the run.
+# It is not a guarantee that no network file is read (symlinks, odd forms).
 gate() {
-  local p=${2//\\//}
-  case "$p" in //*) echo "network path in use ($1): check not run, nothing read"; exit 0 ;; esac
+  local p=${2//\\\//\/}
+  p=${p//\\//}
+  case "$p" in //*) echo "network path in use ($1): check stopped"; exit 0 ;; esac
 }
 [ $# -ge 1 ] && gate "folder argument" "$1"
 gate CLAUDE_CONFIG_DIR "${CLAUDE_CONFIG_DIR:-}"
 gate CLAUDE_CODE_PLUGIN_CACHE_DIR "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-}"
 gate MEMORY_KIT_DIR "${MEMORY_KIT_DIR:-}"
-gate "HOME/.claude" "$HOME/.claude"
+gate "HOME/.claude" "${HOME:-}/.claude"
 # autoMemoryDirectory in the user settings (read with the same line read as lib.sh)
-_gs="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+_gs="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/settings.json"
 if [ -f "$_gs" ] && [ ! -L "$_gs" ]; then
   _gre='"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"([^"]*)"'
   while IFS= read -r _gl || [ -n "$_gl" ]; do
@@ -38,7 +40,7 @@ fail() { echo "FAIL: $1"; [ -n "$reason" ] || reason=$2; }
 
 # 1. Installed: Claude Code's list of installed plugins. Claude Code keeps it in
 # ~/.claude/plugins unless CLAUDE_CONFIG_DIR or CLAUDE_CODE_PLUGIN_CACHE_DIR moves it.
-conf=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+conf=${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}
 list="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$conf/plugins}/installed_plugins.json"
 settings="$conf/settings.json"
 key="" ver="" installok=0
@@ -62,7 +64,7 @@ elif [ -f "$list" ]; then
         installok=1
         note="the install folder is a network path, not checked"
         echo "INFO: install folder is a network path, not checked"
-      elif [ -d "$ipath" ] && [ ! -L "$ipath/.claude-plugin/plugin.json" ] && [ -s "$ipath/.claude-plugin/plugin.json" ]; then
+      elif [ -d "$ipath" ] && [ ! -L "$ipath/.claude-plugin/plugin.json" ] && [ -f "$ipath/.claude-plugin/plugin.json" ] && [ -s "$ipath/.claude-plugin/plugin.json" ]; then
         installok=1
       fi
     fi

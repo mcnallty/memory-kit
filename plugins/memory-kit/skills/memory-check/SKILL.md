@@ -6,7 +6,7 @@ allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/check.sh" *)
 
 # Kit check
 
-Read-only: check.sh reads your Claude settings and plugin registry to find the kit, never prints their contents and sends nothing anywhere. Do not create, edit, move or tidy anything while running this, even if a check fails.
+Read-only: check.sh makes no network requests of its own (no curl, no downloads, no git fetch). It reads files wherever your Claude folders live, including a network share if you put them there. It prints the kit version and your memory folder path; it never prints other settings or registry contents and sends nothing anywhere. Do not create, edit, move or tidy anything while running this, even if a check fails.
 
 1. Run this, with your own auto memory directory (the one your instructions name) as the argument:
 
@@ -19,6 +19,6 @@ What the lines mean:
 - **Installed**: memory-kit is in Claude Code's list of installed plugins, with its version.
 - **.kit folder**: the memory folder's bookkeeping folder. No folder means the hook has not run for this project. The folder alone is not proof (the recall hook makes it too); "Kit working" needs the mark only the start hook writes.
 - **Keywords**: how many saved memories have a `keywords:` line. The kit's recall uses those words to bring memories back.
-- **Last tidy** and **lessons saved**: from the kit's own records in the `.kit` folder. "Not recorded" means the kit has not written that yet.
+- **Last tidy**: from the kit's own records in the `.kit` folder. **Lessons saved**: the number of Markdown lesson files found in the memory folder (not counting MEMORY.md or index files); the count at the last tidy comes from the `.kit` records. "Not recorded" means the kit has not written that yet.
 
 Asking Claude "is memory on" does not test the kit: Claude Code's own memory answers yes without it. This check does.

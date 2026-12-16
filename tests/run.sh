@@ -289,18 +289,34 @@ check "UNC gitdir pointer is not followed" '[ "$d" = "$mem" ]'
 d=$(. "$s/lib.sh"; mk_memdir "{\"transcript_path\":\"$tp\",\"cwd\":\"//no-such-server/share/vault\"}"; printf '%s' "$MK_MEMDIR")
 check "UNC cwd is not probed for a repo" '[ "$d" = "$mem" ]'
 # A: one network gate before any file is touched
-gmsg() { [ "$out" = "network path in use ($1): check not run, nothing read" ]; }
+gmsg() { [ "$out" = "network path in use ($1): check stopped" ]; }
 out=$(CLAUDE_CONFIG_DIR='//no-such-server/share/.claude' bash "$ck" "$km")
-check "check: UNC CLAUDE_CONFIG_DIR stops the run with nothing read" 'gmsg CLAUDE_CONFIG_DIR'
+check "check: UNC CLAUDE_CONFIG_DIR stops the run" 'gmsg CLAUDE_CONFIG_DIR'
 out=$(CLAUDE_CONFIG_DIR='\\\\no-such-server\\share' bash "$ck" "$km")
 check "check: backslash UNC CLAUDE_CONFIG_DIR stops the run" 'gmsg CLAUDE_CONFIG_DIR'
 out=$(CLAUDE_CODE_PLUGIN_CACHE_DIR='//no-such-server/share/plugins' bash "$ck" "$km")
-check "check: UNC plugin cache dir stops the run with nothing read" 'gmsg CLAUDE_CODE_PLUGIN_CACHE_DIR'
+check "check: UNC plugin cache dir stops the run" 'gmsg CLAUDE_CODE_PLUGIN_CACHE_DIR'
 out=$(bash "$ck" '/\no-such-server\share\memory')
 check "check: mixed /\\ folder argument stops the run" 'gmsg "folder argument"'
 printf '{"autoMemoryDirectory": "\\\\\\\\no-such-server\\\\share"}\n' > "$HOME/.claude/settings.json"
 out=$(bash "$ck" "$km")
 check "check: UNC autoMemoryDirectory stops the run" 'gmsg autoMemoryDirectory'
+rm -f "$HOME/.claude/settings.json"
+# plugin.json that is a directory fails
+mkdir -p "$work/dir-install/.claude-plugin/plugin.json"
+mk_plist "$work/dir-install"
+out=$(bash "$ck" "$km")
+check "check: a directory named plugin.json fails" '[[ "$out" == *"install folder is missing or has no plugin.json"* && "$out" != *"Kit working"* ]]'
+cp "$work/plist.good" "$plist"
+# HOME unset: set -u must not abort
+out=$(env -u HOME CLAUDE_CONFIG_DIR="$HOME/.claude" bash "$ck" "$km")
+check "check: runs with HOME unset" '[[ "$out" == *"PASS: memory-kit is installed"* && "$out" != *"unbound"* ]]'
+# JSON-escaped slashes are not a network path
+printf '{"autoMemoryDirectory": "\\/Users\\/alex\\/memory"}\n' > "$HOME/.claude/settings.json"
+out=$(bash "$ck" "$km")
+check "check: JSON-escaped slashes are not reported as a network path" '[[ "$out" != *"network path in use"* ]]'
+d=$(. "$s/lib.sh"; mk_memdir '{}'; printf '%s' "$MK_MEMDIR")
+check "lib: JSON-escaped slashes decode to one slash" '[ "$d" = "/Users/alex/memory" ]'
 rm -f "$HOME/.claude/settings.json"
 # E: key and true on separate lines still match
 printf '{"enabledPlugins": {\n  "memory-kit@memory-kit":\n    true\n}}\n' > "$HOME/.claude/settings.json"

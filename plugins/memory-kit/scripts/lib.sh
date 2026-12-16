@@ -88,7 +88,7 @@ mk_memdir() {
     MK_MEMDIR=$MEMORY_KIT_DIR
     return 0
   fi
-  local s="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" d="" tp pd line
+  local s="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/settings.json" d="" tp pd line
   local re='"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"([^"]*)"'
   if [ -f "$s" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
@@ -99,10 +99,11 @@ mk_memdir() {
     done < "$s"
   fi
   if [ -n "$d" ]; then
+    d=${d//\\\//\/}
     d=${d//\\\\//}
     d=${d//\\//}
     case "$d" in
-      "~/"*) d="$HOME/${d#\~/}" ;;
+      "~/"*) d="${HOME:-}/${d#\~/}" ;;
     esac
     MK_MEMDIR=$d
     return 0
